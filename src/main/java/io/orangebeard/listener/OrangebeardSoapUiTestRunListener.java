@@ -6,7 +6,6 @@ import com.eviware.soapui.model.testsuite.TestRunListener;
 import com.eviware.soapui.model.testsuite.TestStep;
 import com.eviware.soapui.model.testsuite.TestStepResult;
 import io.orangebeard.listener.reporter.OrangebeardReporter;
-import io.orangebeard.listener.reporter.OrangebeardSoapUiRunReporter;
 
 public class OrangebeardSoapUiTestRunListener implements TestRunListener {
 
@@ -15,7 +14,7 @@ public class OrangebeardSoapUiTestRunListener implements TestRunListener {
 
     @Override
     public void beforeRun(TestCaseRunner testRunner, TestCaseRunContext runContext) {
-        orangebeardReporter = (OrangebeardSoapUiRunReporter) runContext.getProperty(ORANGEBEARD_PROPERTY);
+        orangebeardReporter = (OrangebeardReporter) runContext.getProperty(ORANGEBEARD_PROPERTY);
         if (orangebeardReporter == null) {
             orangebeardReporter = OrangebeardReporter.FAKE_ORANGEBEARD;
         }
