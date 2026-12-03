@@ -27,12 +27,14 @@ This listener is provided as-is as a proof-of-concept. Some features may be unte
 
 ## Usage
 
+SoapUI has to run on Java 17 or newer.
+
  - Obtain the jar from the releases page and put it in your `SOAPUI/bin/ext` directory
  - Put orangebeard-soapui-listeners.xml in your `SOAPUI/bin/listeners` directory
- - Add the following custom properties to the project you wish to report (save the properties to a .properties file and import them in soapUI, or set them manually):
+ - Add the following custom properties to the project you wish to report (save the properties to a .properties file and import them in soapUI, or set them manually). The access token is a personal access token with the `Listener` scope (`obp_...`); a listener token (UUID) still works, but is deprecated and stops working on 1 April 2027:
 ```properties
 orangebeard.endpoint=https://myhost.orangebeard.app
-orangebeard.accessToken=my-access-token
+orangebeard.accessToken=obp_YOUR_TOKEN
 orangebeard.project=my-orangebeard-project
 orangebeard.testset=test-set-name
 ```

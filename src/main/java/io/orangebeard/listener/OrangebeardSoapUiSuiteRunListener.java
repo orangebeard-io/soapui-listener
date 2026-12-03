@@ -17,7 +17,7 @@ public class OrangebeardSoapUiSuiteRunListener implements TestSuiteRunListener {
 
     @Override
     public void beforeRun(TestSuiteRunner testRunner, TestSuiteRunContext runContext) {
-       orangebeardReporter = (OrangebeardSoapUiRunReporter) runContext.getProperty(ORANGEBEARD_PROPERTY);
+       orangebeardReporter = (OrangebeardReporter) runContext.getProperty(ORANGEBEARD_PROPERTY);
        if(orangebeardReporter == null) {
            try {
                orangebeardReporter = new OrangebeardSoapUiRunReporter(runContext.getTestSuite().getProject());

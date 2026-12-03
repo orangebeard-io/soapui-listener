@@ -10,35 +10,40 @@ import com.eviware.soapui.model.testsuite.TestStepResult;
 import com.eviware.soapui.model.testsuite.TestSuite;
 import com.eviware.soapui.model.testsuite.TestSuiteRunContext;
 import com.eviware.soapui.model.testsuite.TestSuiteRunner;
-import com.google.common.base.Strings;
-import io.orangebeard.client.OrangebeardClient;
 import io.orangebeard.client.OrangebeardProperties;
-import io.orangebeard.client.OrangebeardV2Client;
-import io.orangebeard.client.entity.FinishTestItem;
-import io.orangebeard.client.entity.FinishTestRun;
-import io.orangebeard.client.entity.Log;
-import io.orangebeard.client.entity.LogLevel;
-import io.orangebeard.client.entity.StartTestItem;
-import io.orangebeard.client.entity.StartTestRun;
-import io.orangebeard.client.entity.Status;
-import io.orangebeard.client.entity.TestItemType;
+import io.orangebeard.client.entity.FinishV3TestRun;
+import io.orangebeard.client.entity.LogFormat;
+import io.orangebeard.client.entity.StartV3TestRun;
+import io.orangebeard.client.entity.log.Log;
+import io.orangebeard.client.entity.log.LogLevel;
+import io.orangebeard.client.entity.step.FinishStep;
+import io.orangebeard.client.entity.step.StartStep;
+import io.orangebeard.client.entity.suite.StartSuite;
+import io.orangebeard.client.entity.test.FinishTest;
+import io.orangebeard.client.entity.test.StartTest;
+import io.orangebeard.client.entity.test.TestStatus;
+import io.orangebeard.client.entity.test.TestType;
+import io.orangebeard.client.v3.OrangebeardAsyncV3Client;
+import io.orangebeard.client.v3.V3Client;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.time.ZonedDateTime;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import static java.lang.Character.LINE_SEPARATOR;
-
 public class OrangebeardSoapUiRunReporter implements OrangebeardReporter {
-    private final OrangebeardClient orangebeardClient;
+    private final V3Client orangebeardClient;
     private final OrangebeardProperties properties;
     private UUID testRunUUID;
 
-    private final Map<String, UUID> testItemMap = new HashMap<>();
     private final Map<String, UUID> suiteMap = new HashMap<>();
+    private final Map<String, UUID> testMap = new HashMap<>();
+    private final Map<String, UUID> stepMap = new HashMap<>();
+    private final Map<String, UUID> testOfStepMap = new HashMap<>();
 
     public OrangebeardSoapUiRunReporter(TestPropertyHolder soapUiProperties) {
         for (String propertyName : soapUiProperties.getPropertyNames()){
@@ -47,70 +52,80 @@ public class OrangebeardSoapUiRunReporter implements OrangebeardReporter {
         }
 
         this.properties = new OrangebeardProperties();
-        this.orangebeardClient = new OrangebeardV2Client(
-                properties.getEndpoint(),
-                properties.getAccessToken(),
-                properties.getProjectName(),
-                properties.requiredValuesArePresent());
+        this.orangebeardClient = new OrangebeardAsyncV3Client(properties);
     }
 
     @Override
     public void start() {
-        this.testRunUUID = orangebeardClient.startTestRun(new StartTestRun(properties.getTestSetName(),
-                properties.getDescription(), properties.getAttributes()));
+        if (properties.isAnnouncedUUIDPresent()) {
+            testRunUUID = properties.getTestRunUUID();
+            orangebeardClient.startAnnouncedTestRun(testRunUUID);
+        } else {
+            testRunUUID = orangebeardClient.startTestRun(new StartV3TestRun(properties.getTestSetName(),
+                    properties.getDescription(), properties.getAttributes()));
+        }
     }
 
     @Override
     public void finish(TestRunner.Status status) {
-        orangebeardClient.finishTestRun(testRunUUID, new FinishTestRun(mapStatus(status)));
+        // Orangebeard derives the status of a run from the statuses of its tests
+        orangebeardClient.finishTestRun(testRunUUID, new FinishV3TestRun());
     }
 
     @Override
     public void startSuite(TestSuite suite) {
-        UUID suiteUUID = orangebeardClient.startTestItem(null, new StartTestItem(testRunUUID, suite.getName(),
-                TestItemType.SUITE, suite.getDescription(), Collections.emptySet()));
-        suiteMap.put(suite.getId(), suiteUUID);
+        List<UUID> suiteUUIDs = orangebeardClient.startSuite(new StartSuite(testRunUUID, null, suite.getDescription(),
+                Collections.emptySet(), List.of(suite.getName())));
+        suiteMap.put(suite.getId(), suiteUUIDs.get(0));
     }
 
     @Override
     public void finishSuite(TestSuiteRunner suiteInfo) {
-        orangebeardClient.finishTestItem(suiteMap.get(suiteInfo.getTestSuite().getId()), new FinishTestItem(testRunUUID,
-                mapStatus(suiteInfo.getStatus())));
+        // suites do not need to be finished in Orangebeard
     }
 
     @Override
     public void startTestCase(TestCase test, TestSuiteRunContext context) {
-        UUID testUUID = orangebeardClient.startTestItem(suiteMap.get(test.getTestSuite().getId()),
-                new StartTestItem(testRunUUID, test.getName(), TestItemType.TEST, test.getDescription(), Collections.emptySet()));
-        testItemMap.put(test.getId(), testUUID);
+        UUID testUUID = orangebeardClient.startTest(new StartTest(testRunUUID, suiteMap.get(test.getTestSuite().getId()),
+                test.getName(), TestType.TEST, test.getDescription(), Collections.emptySet(), ZonedDateTime.now()));
+        testMap.put(test.getId(), testUUID);
     }
 
     @Override
     public void finishTestCase(TestCaseRunner runner, TestSuiteRunContext context) {
-        orangebeardClient.finishTestItem(testItemMap.get(runner.getTestCase().getId()), new FinishTestItem(testRunUUID,
-                mapStatus(runner.getStatus())));
+        orangebeardClient.finishTest(testMap.get(runner.getTestCase().getId()),
+                new FinishTest(testRunUUID, mapStatus(runner.getStatus()), ZonedDateTime.now()));
     }
 
     @Override
     public void startStep(TestStep step, TestCaseRunContext context) {
-        UUID testUUID = orangebeardClient.startTestItem(testItemMap.get(step.getTestCase().getId()),
-                new StartTestItem(testRunUUID, step.getName(), TestItemType.STEP, false));
-        testItemMap.put(step.getId(), testUUID);
+        UUID testUUID = testMap.get(step.getTestCase().getId());
+        UUID stepUUID = orangebeardClient.startStep(new StartStep(testRunUUID, testUUID, null, step.getName(), null,
+                ZonedDateTime.now()));
+        stepMap.put(step.getId(), stepUUID);
+        testOfStepMap.put(step.getId(), testUUID);
     }
 
     @Override
     public void finishStep(TestStepResult stepResult, TestCaseRunContext context) {
-        UUID stepUUID = testItemMap.get(stepResult.getTestStep().getId());
-        String stepLogData = getLogDataFromStepResult(stepResult);
-        if (!Strings.isNullOrEmpty(stepLogData)) {
-            orangebeardClient.log(new Log(testRunUUID, stepUUID, LogLevel.info, stepLogData));
+        String stepId = stepResult.getTestStep().getId();
+        UUID testUUID = testOfStepMap.get(stepId);
+        UUID stepUUID = stepMap.get(stepId);
+        TestStatus status = mapStepStatus(stepResult.getStatus());
+
+        log(testUUID, stepUUID, LogLevel.INFO, getLogDataFromStepResult(stepResult));
+        if (status == TestStatus.FAILED) {
+            log(testUUID, stepUUID, LogLevel.ERROR, getErrorsFromStepResult(stepResult));
         }
 
-        if(mapStepStatus(stepResult.getStatus()) == Status.FAILED) {
-                orangebeardClient.log(new Log(testRunUUID, stepUUID, LogLevel.error, getErrorsFromStepResult(stepResult)));
-        }
+        orangebeardClient.finishStep(stepUUID, new FinishStep(testRunUUID, status, ZonedDateTime.now()));
+    }
 
-        orangebeardClient.finishTestItem(stepUUID, new FinishTestItem(testRunUUID, mapStepStatus(stepResult.getStatus())));
+    private void log(UUID testUUID, UUID stepUUID, LogLevel level, String message) {
+        if (message != null && !message.isBlank()) {
+            orangebeardClient.log(new Log(testRunUUID, testUUID, stepUUID, message, level, ZonedDateTime.now(),
+                    LogFormat.PLAIN_TEXT));
+        }
     }
 
     protected String getLogDataFromStepResult(TestStepResult result) {
@@ -121,49 +136,41 @@ public class OrangebeardSoapUiRunReporter implements OrangebeardReporter {
     }
 
     protected String getErrorsFromStepResult(TestStepResult result) {
-        String message;
         if (result.getError() != null) {
-            message = "Exception: " + result.getError().getMessage() + LINE_SEPARATOR
+            return "Exception: " + result.getError().getMessage() + System.lineSeparator()
                     + formatStacktrace(result.getError());
-        } else {
-            StringBuilder messages = new StringBuilder();
-            for (String messageLog : result.getMessages()) {
-                messages.append(messageLog);
-                messages.append(LINE_SEPARATOR);
-            }
-            message = messages.toString();
         }
-        return message;
+        return String.join(System.lineSeparator(), result.getMessages());
     }
 
     protected String formatStacktrace(Throwable e) {
         StringBuilder result = new StringBuilder();
-        for (int i = 0; i < e.getStackTrace().length; i++) {
-            result.append(e.getStackTrace()[i]);
-            result.append(LINE_SEPARATOR);
+        for (StackTraceElement element : e.getStackTrace()) {
+            result.append(element);
+            result.append(System.lineSeparator());
         }
         return result.toString();
     }
 
-    private Status mapStatus(TestRunner.Status status) {
+    private TestStatus mapStatus(TestRunner.Status status) {
         switch (status) {
             case FAILED:
-                return Status.FAILED;
+                return TestStatus.FAILED;
             case CANCELED:
-                return Status.SKIPPED;
+                return TestStatus.SKIPPED;
             default:
-                return Status.PASSED;
+                return TestStatus.PASSED;
         }
     }
 
-    private Status mapStepStatus(TestStepResult.TestStepStatus status) {
+    private TestStatus mapStepStatus(TestStepResult.TestStepStatus status) {
         switch (status) {
             case FAILED:
-                return Status.FAILED;
+                return TestStatus.FAILED;
             case CANCELED:
-                return Status.SKIPPED;
+                return TestStatus.SKIPPED;
             default:
-                return Status.PASSED;
+                return TestStatus.PASSED;
         }
     }
 }
