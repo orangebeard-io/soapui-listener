@@ -40,4 +40,8 @@ orangebeard.testset=test-set-name
 ```
 
 
+### Reporting to a run that was announced
+
+Set `orangebeard.testRunUUID` to report to a run that was announced to Orangebeard before the tests started. Use a new run every time: when the run has already been finished, or Orangebeard does not know it, the listener starts a new run instead, so that no results are lost. That run has the attribute `replaces_run` with the UUID that was configured, and the listener logs a warning.
+
 Now run your test and get the results in Orangebeard!
