@@ -22,7 +22,7 @@
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
         <soapui.version>5.10.1</soapui.version>
-        <orangebeard.client.version>4.0.1</orangebeard.client.version>
+        <orangebeard.client.version>4.0.4</orangebeard.client.version>
         <mockito.version>5.25.0</mockito.version>
         <assertj.version>3.27.7</assertj.version>
     </properties>
@@ -94,6 +94,19 @@
             <scope>test</scope>
         </dependency>
 
+        <dependency>
+            <groupId>org.junit-pioneer</groupId>
+            <artifactId>junit-pioneer</artifactId>
+            <version>2.3.0</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- Reports the tests of the pipelines. Only active with -Djunit.jupiter.extensions.autodetection.enabled=true -->
+        <dependency>
+            <groupId>io.orangebeard</groupId>
+            <artifactId>junit5-listener</artifactId>
+            <version>3.0.3</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -110,6 +123,10 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.6.1</version>
+                <configuration>
+                    <!-- to hide environment variables from the tests -->
+                    <argLine>--add-opens java.base/java.util=ALL-UNNAMED --add-opens java.base/java.lang=ALL-UNNAMED</argLine>
+                </configuration>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

@@ -24,7 +24,6 @@ import io.orangebeard.client.entity.test.StartTest;
 import io.orangebeard.client.entity.test.TestStatus;
 import io.orangebeard.client.entity.test.TestType;
 import io.orangebeard.client.v3.OrangebeardAsyncV3Client;
-import io.orangebeard.client.v3.V3Client;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -36,7 +35,7 @@ import java.util.Map;
 import java.util.UUID;
 
 public class OrangebeardSoapUiRunReporter implements OrangebeardReporter {
-    private final V3Client orangebeardClient;
+    private final OrangebeardAsyncV3Client orangebeardClient;
     private final OrangebeardProperties properties;
     private UUID testRunUUID;
 
@@ -57,12 +56,14 @@ public class OrangebeardSoapUiRunReporter implements OrangebeardReporter {
 
     @Override
     public void start() {
-        if (properties.isAnnouncedUUIDPresent()) {
-            testRunUUID = properties.getTestRunUUID();
+        UUID announcedRun = properties.isAnnouncedUUIDPresent() ? properties.getTestRunUUID() : null;
+        if (announcedRun != null && ExistingRun.isOpen(orangebeardClient, announcedRun)) {
+            testRunUUID = announcedRun;
             orangebeardClient.startAnnouncedTestRun(testRunUUID);
         } else {
             testRunUUID = orangebeardClient.startTestRun(new StartV3TestRun(properties.getTestSetName(),
-                    properties.getDescription(), properties.getAttributes()));
+                    properties.getDescription(), announcedRun == null ? properties.getAttributes()
+                            : ExistingRun.replacing(announcedRun, properties.getAttributes())));
         }
     }
 
